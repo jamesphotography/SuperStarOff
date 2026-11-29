@@ -38,6 +38,7 @@ on installToPhotoshop(jsxSource)
 	set psPaths to {}
 
 	-- 自动扫描所有 "Adobe Photoshop *" 目录（倒序，新版本在前），新版 Photoshop 无需改代码
+	-- 复制以管理员权限执行：先 rm -f 再 cp，避免跟随预先布置的符号链接
 	set scanResult to ""
 	try
 		set scanResult to do shell script "for d in '/Applications/Adobe Photoshop '*/Presets/Scripts; do [ -d \"$d\" ] && echo \"$d\"; done | sort -r"
@@ -88,7 +89,7 @@ on installToPhotoshop(jsxSource)
 		repeat with i from 1 to count of psVersions
 			set targetPath to (item i of psPaths) & "/慧眼去星.jsx"
 			try
-				do shell script "cp " & quoted form of jsxSource & " " & quoted form of targetPath with administrator privileges
+				do shell script "rm -f " & quoted form of targetPath & " && cp " & quoted form of jsxSource & " " & quoted form of targetPath with administrator privileges
 				set installedCount to installedCount + 1
 			end try
 		end repeat
@@ -107,7 +108,7 @@ on installToPhotoshop(jsxSource)
 			if (item i of psVersions) is cleanName then
 				set targetPath to (item i of psPaths) & "/慧眼去星.jsx"
 				try
-					do shell script "cp " & quoted form of jsxSource & " " & quoted form of targetPath with administrator privileges
+					do shell script "rm -f " & quoted form of targetPath & " && cp " & quoted form of jsxSource & " " & quoted form of targetPath with administrator privileges
 					display alert "安装完成" message "已安装到 " & cleanName & "。
 
 请重启 Photoshop 后使用：

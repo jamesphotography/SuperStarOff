@@ -39,7 +39,27 @@ for PS_DIR in "/Applications/Adobe Photoshop "*; do
     SCRIPTS="$PS_DIR/Presets/Scripts"
     [ -d "$SCRIPTS" ] || continue
     NAME="${PS_DIR#/Applications/Adobe }"
-    if cp "$APP_DIR/慧眼去星.jsx" "$SCRIPTS/慧眼去星.jsx" && chmod 644 "$SCRIPTS/慧眼去星.jsx"; then
+
+    # 安全：本脚本以 root 运行，cp 会跟随符号链接。若有人能在目标路径预先
+    # 布置符号链接，就能借安装过程以 root 身份覆盖任意文件。因此：
+    #   1) 路径上任一级是符号链接即跳过
+    #   2) 只写入 root 所有、且不对普通用户开放写权限的目录
+    #      （Adobe 默认为 root:admin 755；组可写仅允许 wheel/admin 组）
+    #   3) 先删除目标再复制，已存在的符号链接只会被删掉而不会被跟随
+    if [ -L "$PS_DIR" ] || [ -L "$PS_DIR/Presets" ] || [ -L "$SCRIPTS" ]; then
+        echo "  [SKIP] ${NAME}（路径含符号链接）"
+        continue
+    fi
+    MODE=$(stat -f %Lp "$SCRIPTS"); OWNER=$(stat -f %u "$SCRIPTS"); GROUP=$(stat -f %g "$SCRIPTS")
+    if [ "$OWNER" != 0 ] || [ $((8#$MODE & 8#002)) -ne 0 ] || \
+       { [ $((8#$MODE & 8#020)) -ne 0 ] && [ "$GROUP" != 0 ] && [ "$GROUP" != 80 ]; }; then
+        echo "  [SKIP] ${NAME}（Scripts 目录权限不安全）"
+        PS_FAIL="$PS_FAIL [$NAME]"
+        continue
+    fi
+
+    TARGET="$SCRIPTS/慧眼去星.jsx"
+    if rm -f "$TARGET" && cp "$APP_DIR/慧眼去星.jsx" "$TARGET" && chmod 644 "$TARGET"; then
         echo "  [OK] $NAME"
         PS_OK="$PS_OK [$NAME]"
     else
