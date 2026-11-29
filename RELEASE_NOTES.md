@@ -67,12 +67,25 @@ Photoshop 升级到新版本（如 2027）时会装到新目录，不会带上�
 > 请按 Mac 芯片类型选择：点击左上角  → 关于本机，查看「芯片」一栏。
 > 显示 Apple M1/M2/M3/M4 选 Apple Silicon 版，显示 Intel 选 Intel 版。
 
-### macOS
-- [Apple Silicon 版 (M1/M2/M3/M4)](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-arm64.pkg)
-- [Intel 版](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-x86_64.pkg)
+| 安装包 | GitHub 直连 | 国内加速 |
+|---|---|---|
+| macOS Apple Silicon (M1/M2/M3/M4) | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-arm64.pkg) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-arm64.pkg) |
+| macOS Intel | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-x86_64.pkg) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-x86_64.pkg) |
+| Windows x64 | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-Installer-v1.1.4.exe) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-Installer-v1.1.4.exe) |
 
-### Windows
-- [Windows x64 安装程序](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-Installer-v1.1.4.exe)
+> 中国大陆用户如 GitHub 下载缓慢，请使用「国内加速」链接（经第三方代理转发）。
+
+### 文件校验（SHA-256）
+
+「国内加速」由第三方服务转发，**建议下载后核对校验值**，与下表一致即为官方原版文件。macOS 安装包另有 Apple 签名与公证保护，被篡改时系统会拒绝安装；Windows 安装包暂无代码签名，请务必核对。
+
+| 文件 | SHA-256 |
+|---|---|
+| `SuperStarOff-v1.1.4-arm64.pkg` | `64c5a8f7157cd2e0b45a39ceade236e619592938e9c8d5f2c2e3c1e8e0fef8ef` |
+| `SuperStarOff-v1.1.4-x86_64.pkg` | `e1646764e22923b3d09b25aab5ef3ca458b1bdfa8fe0dce28b6dd6666d480df4` |
+| `SuperStarOff-Installer-v1.1.4.exe` | `b91eb177da25f58586fc83d29b86da928e30de6994da1e6a16c82316a128367f` |
+
+核对方法——macOS 终端：`shasum -a 256 文件名`；Windows PowerShell：`Get-FileHash 文件名`
 
 ## 系统要求
 
