@@ -55,6 +55,12 @@ jobs:
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           echo "构建版本: $VERSION"
 
+      - name: 检查版本号一致
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ steps.meta.outputs.version }}
+        run: bash installer/check_version.sh "$BUILD_VERSION"
+
       - name: Set up Python 3.11
         uses: actions/setup-python@v6
         with:
@@ -97,7 +103,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist\superstaroff\scripts | Out-Null
           Copy-Item "src\慧眼去星.jsx" dist\superstaroff\scripts\ -Force
           Copy-Item installer\install_to_photoshop.bat dist\superstaroff\scripts\ -Force
-          Copy-Item installer\uninstall_from_photoshop.bat dist\superstaroff\scripts\ -Force
           Get-ChildItem dist\superstaroff\scripts
 
       # macOS 侧曾出现签名公证全过、产物却因缺 torch.distributed 子模块

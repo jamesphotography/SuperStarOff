@@ -20,55 +20,56 @@ chown -R root:wheel "$APP_DIR"
 chmod -R 755 "$APP_DIR"
 chmod +x "$APP_DIR/superstaroff"
 chmod 644 "$APP_DIR/慧眼去星.jsx"
-if [ -d "$APP_DIR/安装到Photoshop.app" ]; then
-    chmod +x "$APP_DIR/安装到Photoshop.app/Contents/MacOS/applet"
-fi
 
 # 创建命令行快捷方式
 echo "创建命令行快捷方式..."
 mkdir -p /usr/local/bin
 ln -sf "$APP_DIR/superstaroff" /usr/local/bin/superstaroff
 
-# 扫描 Photoshop 版本
+# 自动安装插件到所有检测到的 Photoshop 版本
+# 本脚本以 root 运行，可直接写入 /Applications/Adobe Photoshop */Presets/Scripts；
+# 升级本软件时也会顺带刷新各版本 PS 中的旧 JSX
 echo ""
-echo "扫描已安装的 Photoshop 版本..."
+echo "安装 Photoshop 插件..."
 
-PS_FOUND=""
-for YEAR in 2026 2025 2024 2023 2022; do
-    PS_PATH="/Applications/Adobe Photoshop $YEAR/Presets/Scripts"
-    if [ -d "$PS_PATH" ]; then
-        PS_FOUND="$PS_FOUND $YEAR"
+PS_OK=""
+PS_FAIL=""
+# 自动扫描所有 "Adobe Photoshop *" 目录，新版 Photoshop 无需改代码
+for PS_DIR in "/Applications/Adobe Photoshop "*; do
+    SCRIPTS="$PS_DIR/Presets/Scripts"
+    [ -d "$SCRIPTS" ] || continue
+    NAME="${PS_DIR#/Applications/Adobe }"
+    if cp "$APP_DIR/慧眼去星.jsx" "$SCRIPTS/慧眼去星.jsx" && chmod 644 "$SCRIPTS/慧眼去星.jsx"; then
+        echo "  [OK] $NAME"
+        PS_OK="$PS_OK [$NAME]"
+    else
+        echo "  [FAIL] $NAME"
+        PS_FAIL="$PS_FAIL [$NAME]"
     fi
 done
 
 echo ""
 echo "==================================================="
-echo "SuperStarOff 核心组件安装完成！"
+echo "SuperStarOff 安装完成！"
 echo "==================================================="
 echo ""
 
-if [ -n "$PS_FOUND" ]; then
-    echo "检测到 Photoshop 版本:$PS_FOUND"
-    echo ""
-    echo "即将打开安装工具，请选择要安装插件的版本..."
-    echo ""
-else
-    echo "未检测到已安装的 Photoshop"
-    echo ""
-    echo "安装 Photoshop 后，请打开以下工具安装插件:"
-    echo "    /usr/local/SuperStarOff/安装到Photoshop.app"
-    echo ""
+if [ -n "$PS_OK" ]; then
+    echo "已安装插件到:$PS_OK"
 fi
-
+if [ -n "$PS_FAIL" ]; then
+    echo "安装失败:$PS_FAIL"
+fi
+if [ -z "$PS_OK" ] && [ -z "$PS_FAIL" ]; then
+    echo "未检测到已安装的 Photoshop"
+fi
+echo ""
+echo "以后安装或升级 Photoshop 后，打开以下工具重新安装插件:"
+echo "    /Applications/慧眼去星 管理工具.app"
+echo ""
 echo "命令行使用:"
 echo "  superstaroff input.tif output.tif"
 echo ""
 echo "==================================================="
-
-# 获取当前登录用户并打开 GUI 安装工具
-CURRENT_USER=$(stat -f "%Su" /dev/console)
-if [ -n "$CURRENT_USER" ] && [ "$CURRENT_USER" != "root" ]; then
-    sudo -u "$CURRENT_USER" open "$APP_DIR/安装到Photoshop.app" &
-fi
 
 exit 0

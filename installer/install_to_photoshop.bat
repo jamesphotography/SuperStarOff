@@ -23,11 +23,12 @@ set INSTALLED=0
 echo Scanning for installed Photoshop versions...
 echo.
 
-REM Check each Photoshop version in Program Files (64-bit)
-for %%Y in (2026 2025 2024 2023 2022) do (
-    set "PS_PATH=C:\Program Files\Adobe\Adobe Photoshop %%Y\Presets\Scripts"
-    if exist "!PS_PATH!" (
-        echo Found Photoshop %%Y
+REM 自动扫描所有 "Adobe Photoshop *" 目录，新版 Photoshop 无需改代码
+for /d %%D in ("%ProgramFiles%\Adobe\Adobe Photoshop *") do (
+    set "PS_PATH=%%D\Presets\Scripts"
+    set "PS_NAME=%%~nxD"
+    if exist "!PS_PATH!\" (
+        echo Found !PS_NAME!
         copy /Y "%SOURCE%" "!PS_PATH!\慧眼去星.jsx" >nul 2>&1
         if !errorlevel! equ 0 (
             REM 同时复制专属 config，让 JSX 能找到正确的 exe 路径
@@ -40,7 +41,7 @@ for %%Y in (2026 2025 2024 2023 2022) do (
                 echo   [WARN] superstaroff.config.json not found at %CONFIG_SOURCE%
                 echo         Plugin installed but may not locate superstaroff.exe correctly
             )
-            echo   [OK] Installed to Photoshop %%Y
+            echo   [OK] Installed to !PS_NAME!
             set /a INSTALLED=INSTALLED+1
         ) else (
             echo   [FAIL] Installation failed - may need admin rights

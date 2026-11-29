@@ -19,7 +19,6 @@ import numpy as np
 import tifffile as tiff
 from PIL import Image
 from pathlib import Path
-import copy
 
 
 class StarRemover:
@@ -203,7 +202,19 @@ class StarRemover:
 
         return output
 
-    def transform(self, input_path, output_path, stride=None):
+    def _predict_batch(self, tiles):
+        """Process a batch of tiles: numpy (B, H, W, C) in [0, 1] -> same shape"""
+        tensor = torch.from_numpy(tiles).permute(0, 3, 1, 2).to(self.device)
+        with torch.no_grad():
+            output = self.model(tensor)
+        output = output.permute(0, 2, 3, 1).cpu().numpy()
+        return np.clip(output, 0, 1)
+
+    def _batch_size(self):
+        """GPU 一次推理多个区块以提速；CPU 上批量几乎没有收益，保持逐个处理"""
+        return 8 if self.device.type in ('mps', 'cuda') else 1
+
+    def transform(self, input_path, output_path, stride=None, stars_output_path=None):
         """
         Process image file
 
@@ -211,6 +222,9 @@ class StarRemover:
             input_path: Input image path
             output_path: Output image path
             stride: Processing stride (optional, overrides default)
+            stars_output_path: Optional path for the extracted stars image
+                (original - starless). Meant to be recombined over the
+                starless image with Linear Dodge (Add).
         """
         if stride is not None:
             self.stride = stride
@@ -225,13 +239,27 @@ class StarRemover:
         print(f"Processing (window={self.window_size}, stride={self.stride})...")
         starless = self._process_with_tiling(image)
 
+        # 星点 = 原图 - 去星图（截断到 0）。直接在全精度原图上计算，
+        # 不再由 Photoshop 用「差值 + 盖印可见图层」合成——那样会把文档里
+        # 其他可见图层一并混进星点图层。
+        # 原图此后不再使用，就地计算以省下一整份图像内存
+        stars = None
+        if stars_output_path:
+            stars = np.subtract(image, starless, out=image)
+            np.clip(stars, 0, 1, out=stars)
+        del image
+
         # Restore grayscale
         if was_grayscale:
             starless = starless[:, :, 0]
+            if stars is not None:
+                stars = stars[:, :, 0]
 
         # Save result
         self._write_progress("saving", 99, 100)
         self._save_image(output_path, starless, input_dtype, color_profile)
+        if stars is not None:
+            self._save_image(stars_output_path, stars, input_dtype, color_profile)
         self._write_progress("done", 100, 100)
         print("Done!")
 
@@ -268,10 +296,12 @@ class StarRemover:
         print(f"Input format: {input_dtype}, size: {data.shape}")
 
         # Normalize to [0, 1]
+        # 直接按 float32 计算：data / 65535.0 会先产生 float64 中间数组，
+        # 3600 万像素的图仅此一步就多占约 870MB
         if input_dtype == np.uint16:
-            image = (data / 65535.0).astype(np.float32)
+            image = np.multiply(data, np.float32(1 / 65535.0), dtype=np.float32)
         elif input_dtype == np.uint8:
-            image = (data / 255.0).astype(np.float32)
+            image = np.multiply(data, np.float32(1 / 255.0), dtype=np.float32)
         else:
             raise ValueError(f'Unsupported image format: {input_dtype}')
 
@@ -288,39 +318,31 @@ class StarRemover:
 
         return image, input_dtype, color_profile, was_grayscale
 
-    def _save_image(self, output_path, starless, input_dtype, color_profile):
-        """Save processed image"""
+    def _save_image(self, output_path, data, input_dtype, color_profile):
+        """Save processed image, keeping the input bit depth and ICC profile"""
         print(f"Saving result: {output_path}")
         output_path_lower = str(output_path).lower()
 
-        # Denormalize
+        # Denormalize（四舍五入而非截断，避免整体偏暗半个色阶）
         if input_dtype == np.uint8:
-            output_data = (starless * 255).astype(np.uint8)
+            output_data = np.rint(data * 255).astype(np.uint8)
         else:
-            output_data = (starless * 65535).astype(np.uint16)
+            output_data = np.rint(data * 65535).astype(np.uint16)
 
         if output_path_lower.endswith(('.tif', '.tiff')):
-            if input_dtype == np.uint16:
-                # 16-bit TIFF using tifffile
-                tiff.imwrite(output_path, output_data, photometric='rgb')
-                # Try to embed ICC profile
-                if color_profile:
-                    print("Embedding original ICC color profile")
-                    try:
-                        img = Image.open(output_path)
-                        img.save(output_path, 'TIFF', icc_profile=color_profile, compression='none')
-                    except:
-                        pass
-            else:
-                # 8-bit TIFF
-                output_image = Image.fromarray(output_data)
-                if color_profile:
-                    print("Embedding original ICC color profile")
-                    output_image.save(output_path, 'TIFF', icc_profile=color_profile, compression='none')
-                else:
-                    tiff.imwrite(output_path, output_data)
+            # TIFF 一律由 tifffile 直接写入并嵌入 ICC。
+            # 切勿再用 Pillow 重新打开保存来补写 ICC：Pillow 读取 16 位 RGB
+            # TIFF 时会转换为 8 位，结果会被悄悄降成 8 位（v1.1.0~v1.1.3 的问题）。
+            if color_profile:
+                print("Embedding original ICC color profile")
+            tiff.imwrite(
+                output_path,
+                output_data,
+                photometric='rgb' if output_data.ndim == 3 else 'minisblack',
+                iccprofile=color_profile,
+            )
         else:
-            # PNG/JPEG
+            # PNG/JPEG（仅支持 8 位）
             output_image = Image.fromarray(output_data)
             if color_profile:
                 print("Embedding original ICC color profile")
@@ -331,66 +353,57 @@ class StarRemover:
     def _process_with_tiling(self, image):
         """Process large image using sliding window"""
         h, w, c = image.shape
-        offset = (self.window_size - self.stride) // 2
+        stride, win = self.stride, self.window_size
+        offset = (win - stride) // 2
 
-        # Calculate tile count
-        ith = int(h / self.stride) + 1
-        itw = int(w / self.stride) + 1
+        # Tile grid（与旧实现一致：总会多出一行/列区块覆盖边缘）
+        ith = h // stride + 1
+        itw = w // stride + 1
+        dh = ith * stride - h
+        dw = itw * stride - w
 
-        # Pad image
-        dh = ith * self.stride - h
-        dw = itw * self.stride - w
+        # 补边：右/下补原图末尾 dh/dw 行列，再四周各补 offset 行列。
+        # 补边规则与旧版的多次 np.concatenate 逐像素一致，但用索引一次取出，
+        # 避免多份整图大小的中间数组（旧版峰值内存约为原图 float 数据的 10 倍）。
+        def pad_index(n, d):
+            idx = np.concatenate((np.arange(n), np.arange(n - d, n)))
+            return np.concatenate((idx[:offset], idx, idx[len(idx) - offset:]))
 
-        padded = np.concatenate((image, image[(h - dh):, :, :]), axis=0)
-        padded = np.concatenate((padded, padded[:, (w - dw):, :]), axis=1)
+        padded = image[np.ix_(pad_index(h, dh), pad_index(w, dw))]
 
-        h_pad, w_pad, _ = padded.shape
-        padded = np.concatenate((padded, padded[(h_pad - offset):, :, :]), axis=0)
-        padded = np.concatenate((padded[:offset, :, :], padded), axis=0)
-        padded = np.concatenate((padded, padded[:, (w_pad - offset):, :]), axis=1)
-        padded = np.concatenate((padded[:, :offset, :], padded), axis=1)
+        # 输出只保留每个区块的中心区域，直接按最终尺寸分配，无需整图 deepcopy
+        output = np.empty((ith * stride, itw * stride, c), dtype=np.float32)
 
-        # Initialize output
-        output = copy.deepcopy(padded)
-
-        # Process each tile
         total_tiles = ith * itw
-        print(f"Total {ith}x{itw} = {total_tiles} tiles...")
+        batch_size = self._batch_size()
+        print(f"Total {ith}x{itw} = {total_tiles} tiles (batch={batch_size})...")
         self._write_progress("processing", 0, total_tiles)
 
-        for i in range(ith):
-            for j in range(itw):
-                # Check for cancellation before each tile
-                if self._is_cancelled():
-                    self._write_progress("error", 0, total_tiles, message="用户取消了处理")
-                    raise RuntimeError("Processing cancelled by user")
+        positions = [(i, j) for i in range(ith) for j in range(itw)]
+        for start in range(0, total_tiles, batch_size):
+            # Check for cancellation before each batch
+            if self._is_cancelled():
+                self._write_progress("error", 0, total_tiles, message="用户取消了处理")
+                raise RuntimeError("Processing cancelled by user")
 
-                x = self.stride * i
-                y = self.stride * j
+            batch = positions[start:start + batch_size]
+            tiles = np.stack([
+                padded[i * stride:i * stride + win, j * stride:j * stride + win, :]
+                for i, j in batch
+            ])
+            results = self._predict_batch(tiles)
 
-                # Extract tile
-                tile = padded[x:x + self.window_size, y:y + self.window_size, :]
+            # 只取中心区域写回，避开区块边缘的伪影
+            for (i, j), result in zip(batch, results):
+                output[i * stride:(i + 1) * stride, j * stride:(j + 1) * stride, :] = \
+                    result[offset:offset + stride, offset:offset + stride, :]
 
-                # Process tile
-                tile_result = self.predict(tile)
+            current = start + len(batch)
+            self._write_progress("processing", current, total_tiles)
+            if current // 10 != (current - len(batch)) // 10:
+                print(f"  Processed {current}/{total_tiles} tiles")
 
-                # Extract center region (avoid edge artifacts)
-                tile_center = tile_result[offset:offset + self.stride, offset:offset + self.stride, :]
-
-                # Write to output
-                output[x + offset:self.stride * (i + 1) + offset, y + offset:self.stride * (
-                            j + 1) + offset, :] = tile_center
-
-                current = i * itw + j + 1
-                self._write_progress("processing", current, total_tiles)
-                if current % 10 == 0:
-                    print(f"  Processed {current}/{total_tiles} tiles")
-
-        # Remove padding
-        output = np.clip(output, 0, 1)
-        output = output[offset:-(offset + dh), offset:-(offset + dw), :]
-
-        return output
+        return output[:h, :w, :]
 
 
 # Backward compatible aliases

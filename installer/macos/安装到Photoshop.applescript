@@ -37,13 +37,18 @@ on installToPhotoshop(jsxSource)
 	set psVersions to {}
 	set psPaths to {}
 
-	repeat with psYear in {"2026", "2025", "2024", "2023", "2022"}
-		set psPath to "/Applications/Adobe Photoshop " & psYear & "/Presets/Scripts"
-		try
-			do shell script "test -d " & quoted form of psPath
-			set end of psVersions to "Photoshop " & psYear
+	-- 自动扫描所有 "Adobe Photoshop *" 目录（倒序，新版本在前），新版 Photoshop 无需改代码
+	set scanResult to ""
+	try
+		set scanResult to do shell script "for d in '/Applications/Adobe Photoshop '*/Presets/Scripts; do [ -d \"$d\" ] && echo \"$d\"; done | sort -r"
+	end try
+	repeat with psPathRef in paragraphs of scanResult
+		set psPath to psPathRef as text
+		if psPath is not "" then
+			-- "/Applications/Adobe " 共 20 个字符，"/Presets/Scripts" 共 16 个字符
+			set end of psVersions to text 21 thru -17 of psPath
 			set end of psPaths to psPath
-		end try
+		end if
 	end repeat
 
 	if (count of psVersions) = 0 then
@@ -123,7 +128,8 @@ on uninstallSuperStarOff()
 这将删除：
 • 核心程序 (/usr/local/SuperStarOff)
 • 所有 Photoshop 中的插件脚本
-• 命令行工具" buttons {"取消", "卸载"} default button "取消" with title "确认卸载" with icon caution)
+• 命令行工具
+• 本管理工具" buttons {"取消", "卸载"} default button "取消" with title "确认卸载" with icon caution)
 
 	if confirmResult is "取消" then
 		return
@@ -133,8 +139,8 @@ on uninstallSuperStarOff()
 	try
 		set uninstallScript to "
 # 删除 Photoshop 脚本
-for YEAR in 2022 2023 2024 2025 2026; do
-    rm -f \"/Applications/Adobe Photoshop $YEAR/Presets/Scripts/慧眼去星.jsx\" 2>/dev/null
+for d in '/Applications/Adobe Photoshop '*/Presets/Scripts; do
+    rm -f \"$d/慧眼去星.jsx\" 2>/dev/null
 done
 
 # 删除命令行快捷方式
@@ -142,6 +148,12 @@ rm -f /usr/local/bin/superstaroff 2>/dev/null
 
 # 删除核心目录
 rm -rf /usr/local/SuperStarOff 2>/dev/null
+
+# 删除本管理工具（运行中的 app 被删除不影响当前进程）
+rm -rf '/Applications/慧眼去星 管理工具.app' 2>/dev/null
+
+# 清除安装记录，否则 pkgutil --pkgs 仍会列出本软件
+pkgutil --forget com.jameszhengyu.superstaroff >/dev/null 2>&1 || true
 
 echo done
 "

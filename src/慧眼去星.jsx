@@ -3,14 +3,14 @@
  * AI 星点去除工具 - Photoshop 集成脚本
  *
  * 作者：詹姆斯
- * 版本：1.1.3
+ * 版本：1.1.4
  *
  * 支持: Windows / macOS
  */
 
 // ============== 配置 ==============
-var VERSION = "1.1.3";
-var STRIDE = 256;   // 默认平衡模式
+var VERSION = "1.1.4";
+var STRIDE = 256;   // 处理步长，由对话框中的「处理质量」决定
 var DEVICE = "auto"; // 自动检测设备
 
 // 平台检测与安装目录
@@ -58,6 +58,32 @@ function getInstallDir() {
 var INSTALL_DIR = getInstallDir();
 // ==================================
 
+// 处理质量 → CLI 步长。步长越小，区块重叠越多、边缘越干净，耗时约按平方增长
+var QUALITY_OPTIONS = [
+    { label: "精细（最慢，接缝最少）", stride: 128 },
+    { label: "平衡（推荐）",           stride: 256 },
+    { label: "快速（约快一倍）",        stride: 384 }
+];
+var SETTINGS_ID  = "com.jameszhengyu.superstaroff.settings";
+var SETTINGS_KEY = stringIDToTypeID("stride");
+
+function loadSavedStride() {
+    try {
+        var desc = app.getCustomOptions(SETTINGS_ID);   // 从未保存过时会抛错
+        return desc.getInteger(SETTINGS_KEY);
+    } catch (e) {
+        return 256;
+    }
+}
+
+function saveStride(stride) {
+    try {
+        var desc = new ActionDescriptor();
+        desc.putInteger(SETTINGS_KEY, stride);
+        app.putCustomOptions(SETTINGS_ID, desc, true);   // true：PS 重启后仍保留
+    } catch (e) { /* 保存失败不影响处理 */ }
+}
+
 function main() {
     try {
         // 检查文档
@@ -66,8 +92,18 @@ function main() {
             return;
         }
 
-        // 显示对话框
-        if (showDialog()) {
+        var doc = app.activeDocument;
+        var problem = checkBeforeProcessing(doc, doc.activeLayer);
+        if (problem) {
+            alert(problem);
+            return;
+        }
+
+        // 显示对话框，返回所选步长；取消返回 0
+        var stride = showDialog(doc, doc.activeLayer);
+        if (stride) {
+            STRIDE = stride;
+            saveStride(stride);
             processImage();
         }
 
@@ -77,13 +113,73 @@ function main() {
     }
 }
 
-function showDialog() {
+// ── 处理前检查：有问题时返回给用户看的提示，没问题返回 null ──────────
+function checkBeforeProcessing(doc, layer) {
+    var execPath = INSTALL_DIR + PATH_SEP + EXEC_NAME;
+    if (!new File(execPath).exists) {
+        return "找不到慧眼去星核心程序：\n" + execPath + "\n\n请重新运行慧眼去星安装程序。";
+    }
+
+    if (doc.mode == DocumentMode.BITMAP || doc.mode == DocumentMode.INDEXEDCOLOR ||
+        doc.mode == DocumentMode.DUOTONE || doc.mode == DocumentMode.MULTICHANNEL) {
+        return "当前图像的颜色模式不支持处理。\n\n请先转为 RGB：图像 > 模式 > RGB 颜色。";
+    }
+
+    // 32 位图层复制到 16 位文档会触发 HDR 色调对话框，脚本无法跳过
+    if (doc.bitsPerChannel == BitsPerChannelType.THIRTYTWO) {
+        return "暂不支持 32 位图像。\n\n请先转为 16 位：图像 > 模式 > 16 位/通道。";
+    }
+
+    if (!layer.visible) {
+        return "选中的图层「" + layer.name + "」处于隐藏状态。\n\n请先显示该图层，或选中星空照片所在的图层。";
+    }
+
+    if (layer.typename == "ArtLayer" &&
+        layer.kind != LayerKind.NORMAL && layer.kind != LayerKind.SMARTOBJECT) {
+        var what = (layer.kind == LayerKind.TEXT) ? "文字图层" : "调整图层或填充图层";
+        return "选中的「" + layer.name + "」是" + what + "，没有可处理的星空像素。\n\n请在图层面板中选中星空照片所在的图层。";
+    }
+
+    return null;
+}
+
+// ── 对话框里展示的图像信息 ─────────────────────────────────────────
+function describeDocument(doc) {
+    var bits = (doc.bitsPerChannel == BitsPerChannelType.SIXTEEN) ? "16 位" : "8 位";
+    var size = Math.round(doc.width.as("px")) + " × " + Math.round(doc.height.as("px"));
+    var profile = rgbProfileOf(doc);
+    return size + " · " + bits + (profile ? " · " + profile : "");
+}
+
+function showDialog(doc, layer) {
     // 创建对话框
     var dlg = new Window("dialog", "慧眼去星 v" + VERSION);
-    dlg.preferredSize = [380, 320];
+    dlg.preferredSize = [380, -1];   // 高度随内容自适应
     dlg.alignChildren = ["fill", "top"];
     dlg.spacing = 12;
     dlg.margins = 20;
+
+    // 处理对象：让用户确认选中的是星空图层
+    var targetPanel = dlg.add("panel", undefined, "将要处理");
+    targetPanel.alignChildren = ["left", "top"];
+    targetPanel.spacing = 6;
+    targetPanel.margins = 15;
+    var layerText = targetPanel.add("statictext", undefined, "图层：「" + layer.name + "」");
+    layerText.graphics.font = ScriptUI.newFont("dialog", ScriptUI.FontStyle.BOLD, 12);
+    targetPanel.add("statictext", undefined, describeDocument(doc));
+
+    // 处理质量
+    var qualityPanel = dlg.add("panel", undefined, "处理质量");
+    qualityPanel.alignChildren = ["fill", "top"];
+    qualityPanel.margins = 15;
+    var labels = [];
+    for (var q = 0; q < QUALITY_OPTIONS.length; q++) labels.push(QUALITY_OPTIONS[q].label);
+    var qualityList = qualityPanel.add("dropdownlist", undefined, labels);
+    var saved = loadSavedStride();
+    qualityList.selection = 1;
+    for (var k = 0; k < QUALITY_OPTIONS.length; k++) {
+        if (QUALITY_OPTIONS[k].stride == saved) qualityList.selection = k;
+    }
 
     // 使用说明面板
     var helpPanel = dlg.add("panel", undefined, "使用说明");
@@ -91,7 +187,7 @@ function showDialog() {
     helpPanel.spacing = 8;
     helpPanel.margins = 15;
 
-    helpPanel.add("statictext", undefined, "• 选中要处理的图层，点击「开始处理」");
+    helpPanel.add("statictext", undefined, "• 确认上方是要处理的图层，点击「开始处理」");
     helpPanel.add("statictext", undefined, "• AI 将自动分离星点与背景");
     helpPanel.add("statictext", undefined, "• 处理完成后生成「去星」与「星点」图层");
     helpPanel.add("statictext", undefined, "• 首次运行需加载模型，请耐心等待");
@@ -136,7 +232,8 @@ function showDialog() {
     var copyrightText = copyrightGroup.add("statictext", undefined, "© 2025 詹姆斯·于震 版权所有");
     copyrightText.graphics.foregroundColor = copyrightText.graphics.newPen(copyrightText.graphics.PenType.SOLID_COLOR, [0.5, 0.5, 0.5], 1);
 
-    return dlg.show() == 1;
+    if (dlg.show() != 1) return 0;
+    return QUALITY_OPTIONS[qualityList.selection.index].stride;
 }
 
 function openURL(url) {
@@ -166,6 +263,7 @@ function processImage() {
         var timestamp = new Date().getTime();
         var inputFile  = tempDirPath + "input_"    + timestamp + ".tif";
         var outputFile = tempDirPath + "output_"   + timestamp + ".tif";
+        var starsFile  = tempDirPath + "stars_"    + timestamp + ".tif";
         var logFile    = tempDirPath + "log_"      + timestamp + ".txt";
         var progressFile = tempDirPath + "progress_" + timestamp + ".json";
         var cancelFile   = progressFile + ".cancel";
@@ -178,27 +276,18 @@ function processImage() {
         // 步骤1: 导出图层
         exportLayer(doc, activeLayer, inputFile);
 
-        // 步骤2: 检查可执行文件
+        // 步骤2: 核心程序已在 checkBeforeProcessing 中确认存在
         var execPath = INSTALL_DIR + PATH_SEP + EXEC_NAME;
-        var execFile = new File(execPath);
-        if (!execFile.exists) {
-            app.displayDialogs = DialogModes.ALL;
-            alert("错误: 找不到 SuperStarOff 程序\n\n" +
-                "请确保已正确安装 SuperStarOff:\n" +
-                execPath + "\n\n" +
-                "请运行安装程序或检查安装路径。");
-            throw new Error("SuperStarOff 未安装");
-        }
 
         // 步骤3: 后台启动 CLI，JSX 轮询进度文件
-        launchBackground(execPath, inputFile, outputFile, logFile, progressFile, tempDirPath, timestamp);
+        launchBackground(execPath, inputFile, outputFile, starsFile, logFile, progressFile, tempDirPath, timestamp);
 
         // 步骤4: 显示进度窗口并等待完成
         var status = waitForCompletion(progressFile, cancelFile, outputFile, logFile);
 
         if (status === "cancelled") {
             // 清理临时文件
-            cleanupTempFiles([inputFile, outputFile, logFile, progressFile, cancelFile]);
+            cleanupTempFiles([inputFile, outputFile, starsFile, logFile, progressFile, cancelFile]);
             app.displayDialogs = DialogModes.ALL;
             alert("已取消处理。");
             return;
@@ -206,7 +295,7 @@ function processImage() {
 
         // 步骤5: 检查输出文件
         var outputFileObj = new File(outputFile);
-        if (!outputFileObj.exists) {
+        if (!outputFileObj.exists || !new File(starsFile).exists) {
             var errorDetails = readLogTail(logFile, 30);
             app.displayDialogs = DialogModes.ALL;
             alert("处理失败，未生成输出文件\n\n" +
@@ -215,32 +304,17 @@ function processImage() {
             throw new Error("处理失败");
         }
 
-        // 步骤6: 导入结果图层
-        var tempDoc = app.open(outputFileObj);
-        app.activeDocument = tempDoc;
-        tempDoc.activeLayer.duplicate(doc, ElementPlacement.PLACEATBEGINNING);
-        tempDoc.close(SaveOptions.DONOTSAVECHANGES);
-
-        app.activeDocument = doc;
-        doc.activeLayer.name = "去星";
-
-        // 步骤7: 创建星点图层（差值混合后合并）
-        var starlessLayer = doc.activeLayer;
-        starlessLayer.blendMode = BlendMode.DIFFERENCE;
-
-        var desc = new ActionDescriptor();
-        desc.putBoolean(charIDToTypeID("Dplc"), true);
-        executeAction(charIDToTypeID("MrgV"), desc, DialogModes.NO);
-
-        var starsLayer = doc.activeLayer;
-        starsLayer.name = "星点";
-        starsLayer.blendMode = BlendMode.LINEARDODGE;
-        starsLayer.visible = false;
-
-        starlessLayer.blendMode = BlendMode.NORMAL;
+        // 步骤6: 导入结果图层，放在原图层正上方
+        // 星点图由 CLI 直接算出（原图 - 去星图），不再用「差值 + 盖印可见图层」
+        // 在 PS 里合成——盖印会把文档中其他可见图层一并混进星点图层。
+        // 包进 suspendHistory：历史记录面板只多一步「慧眼去星」，一次撤销即可还原
+        IMPORT_JOB = { doc: doc, sourceLayer: activeLayer,
+                       outputFile: outputFile, starsFile: starsFile, error: null };
+        doc.suspendHistory("慧眼去星", "buildResultLayers()");
+        if (IMPORT_JOB.error) throw IMPORT_JOB.error;
 
         // 清理临时文件
-        cleanupTempFiles([inputFile, outputFile, logFile, progressFile, cancelFile]);
+        cleanupTempFiles([inputFile, outputFile, starsFile, logFile, progressFile, cancelFile]);
 
         app.displayDialogs = DialogModes.ALL;
         alert("处理完成！\n\n" +
@@ -256,8 +330,9 @@ function processImage() {
 }
 
 // ── 后台启动 CLI ──────────────────────────────────────────────
-function launchBackground(execPath, inputFile, outputFile, logFile, progressFile, tempDir, ts) {
+function launchBackground(execPath, inputFile, outputFile, starsFile, logFile, progressFile, tempDir, ts) {
     var args = '"' + inputFile + '" "' + outputFile + '"'
+             + ' --stars-output "' + starsFile + '"'
              + ' --stride ' + STRIDE
              + ' --device ' + DEVICE
              + ' --progress-file "' + progressFile + '"';
@@ -291,10 +366,7 @@ function launchBackground(execPath, inputFile, outputFile, logFile, progressFile
 
         // 用 osascript do shell script 后台启动 CLI
         // 比 system('bash script &') 更可靠：专为 macOS 应用调用 shell 命令设计
-        var shellCmd = 'nohup "' + execPath + '" "' + inputFile + '" "' + outputFile + '"'
-                     + ' --stride ' + STRIDE
-                     + ' --device ' + DEVICE
-                     + ' --progress-file "' + progressFile + '"'
+        var shellCmd = 'nohup "' + execPath + '" ' + args
                      + ' >> "' + logFile + '" 2>&1 &';
         // 对 AppleScript 字符串转义双引号（单引号保护外层不受 system() shell 干扰）
         var escapedCmd = shellCmd.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -545,17 +617,62 @@ function cleanupTempFiles(paths) {
     }
 }
 
+// ── 由 suspendHistory 调用：导入去星与星点图层 ──────────────────────
+// suspendHistory 只接受一段在全局作用域执行的代码字符串，故经全局变量传参；
+// 其中抛出的异常会被 PS 吞掉，因此在这里捕获后交回调用方
+var IMPORT_JOB = null;
+
+function buildResultLayers() {
+    var job = IMPORT_JOB;
+    try {
+        var starlessLayer = importResultLayer(job.doc, job.outputFile, job.sourceLayer, "去星");
+        var starsLayer    = importResultLayer(job.doc, job.starsFile, starlessLayer, "星点");
+        starsLayer.blendMode = BlendMode.LINEARDODGE;
+        starsLayer.visible = false;
+        job.doc.activeLayer = starlessLayer;
+    } catch (e) {
+        job.error = e;
+    }
+}
+
+// ── 打开结果文件，作为新图层放到 aboveLayer 正上方 ────────────────
+function importResultLayer(doc, filePath, aboveLayer, name) {
+    var resultDoc = app.open(new File(filePath));
+    app.activeDocument = resultDoc;
+    resultDoc.activeLayer.duplicate(doc, ElementPlacement.PLACEATBEGINNING);
+    resultDoc.close(SaveOptions.DONOTSAVECHANGES);
+
+    app.activeDocument = doc;
+    var layer = doc.activeLayer;   // 跨文档复制后，新图层即目标文档的当前图层
+    layer.move(aboveLayer, ElementPlacement.PLACEBEFORE);
+    layer.name = name;
+    return layer;
+}
+
+// ── 原图的 RGB 配置文件名；非 RGB 或未做色彩管理时返回 undefined ──────
+function rgbProfileOf(doc) {
+    if (doc.mode != DocumentMode.RGB) return undefined;
+    try {
+        return doc.colorProfileName;   // 「不对此文档进行色彩管理」时会抛错
+    } catch (e) {
+        return undefined;
+    }
+}
+
 function exportLayer(doc, layer, filePath) {
     app.activeDocument = doc;
 
-    var tempDoc = app.documents.add(
-        doc.width,
-        doc.height,
-        doc.resolution,
-        "Temp",
-        NewDocumentMode.RGB,
-        DocumentFill.TRANSPARENT
-    );
+    // 必须显式传入位深与配置文件：documents.add 默认建 8 位、工作空间配置
+    // 文件的文档，16 位原图会被降成 8 位，非 sRGB 原图会多经历两次色彩转换。
+    // 32 位文档已在 checkBeforeProcessing 中拦截。
+    var profile = rgbProfileOf(doc);
+    var tempDoc = profile
+        ? app.documents.add(doc.width, doc.height, doc.resolution, "Temp",
+              NewDocumentMode.RGB, DocumentFill.TRANSPARENT,
+              doc.pixelAspectRatio, doc.bitsPerChannel, profile)
+        : app.documents.add(doc.width, doc.height, doc.resolution, "Temp",
+              NewDocumentMode.RGB, DocumentFill.TRANSPARENT,
+              doc.pixelAspectRatio, doc.bitsPerChannel);
 
     app.activeDocument = doc;
     layer.duplicate(tempDoc, ElementPlacement.INSIDE);

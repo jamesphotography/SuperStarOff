@@ -51,6 +51,8 @@ def main():
                         help='显示详细信息')
     parser.add_argument('--progress-file', type=str, default=None,
                         help='进度文件路径，供 Photoshop 插件轮询使用')
+    parser.add_argument('--stars-output', type=str, default=None,
+                        help='同时输出星点图（原图 - 去星图），用「线性减淡（添加）」叠回去星图即可还原')
 
     args = parser.parse_args()
 
@@ -89,7 +91,8 @@ def main():
         processor.transform(
             input_path=str(input_path),
             output_path=str(output_path),
-            stride=args.stride
+            stride=args.stride,
+            stars_output_path=args.stars_output
         )
 
         print(f"完成！处理成功。")

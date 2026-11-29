@@ -84,6 +84,11 @@ jobs:
         with:
           lfs: false
 
+      - name: 检查版本号一致
+        env:
+          BUILD_VERSION: ${{ needs.setup.outputs.version }}
+        run: bash installer/check_version.sh "$BUILD_VERSION"
+
       - name: Set up Python 3.11
         uses: actions/setup-python@v6
         with:

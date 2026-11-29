@@ -9,7 +9,7 @@
 ### 快速流程
 
 ```bash
-# 1. 同步版本号（见下表）并更新 RELEASE_NOTES.md
+# 1. 同步版本号（见下表）并更新 RELEASE_NOTES.md，用 check_version.sh 自查
 # 2. 提交后打 tag 推送
 git tag v1.1.4
 git push origin v1.1.4
@@ -30,12 +30,15 @@ git push origin v1.1.4
 ```
 src/慧眼去星.jsx           第 6 行注释 + var VERSION
 src/StarOff.jsx            同上
+installer/installer_welcome.txt 第 1 行（Windows 安装向导欢迎页）
 installer/SuperStarOff.iss #define MyAppVersion（CI 会用 /D 覆盖，本地构建用此默认值）
 installer/build_mac.sh     VERSION=（CI 会用 --version 覆盖）
 installer/build_windows.bat set "VERSION="
 ```
 
 JSX 里的版本号会显示在插件对话框标题上，**必须手动改**，CI 不覆盖它。
+
+改完后运行 `bash installer/check_version.sh 1.1.4` 自查。CI 构建的第一步也会跑这个检查，任何一处没改都会直接失败。
 
 ### 发布后的收尾
 
@@ -180,10 +183,13 @@ installer\build_windows.bat
 /usr/local/SuperStarOff/
 ├── superstaroff                    # CLI
 ├── 慧眼去星.jsx
-├── 安装到Photoshop.app             # 图形化插件安装工具
 └── _internal/                      # PyInstaller 依赖
     └── models/SuperStarOff2025.pt
+
+/Applications/慧眼去星 管理工具.app   # 图形化插件安装/卸载工具（PS 升级后用它补装）
 ```
+
+postinstall 会自动把 JSX 装入所有检测到的 Photoshop 版本。
 
 macOS 端**不生成** `superstaroff.config.json`：安装路径固定为 `/usr/local/SuperStarOff`，
 JSX 找不到配置文件时会回退到该固定路径，因此无需配置。config 机制是 Windows 特有的
@@ -196,13 +202,12 @@ C:\Program Files\SuperStarOff\
 ├── superstaroff.config.json
 ├── scripts\
 │   ├── 慧眼去星.jsx
-│   ├── install_to_photoshop.bat
-│   └── uninstall_from_photoshop.bat
+│   └── install_to_photoshop.bat    # 开始菜单快捷方式，PS 升级后用它补装
 └── _internal\
     └── models\SuperStarOff2025.pt
 ```
 
-JSX 被复制到各 Photoshop 版本的 `Presets/Scripts/` 目录。Windows 上 `superstaroff.config.json`
+JSX 被复制到各 Photoshop 版本的 `Presets/Scripts/` 目录。安装器会自动扫描所有 `Adobe Photoshop *` 目录，新版 PS 无需改代码；卸载由 Inno Setup `[Code]` 段的 `CurUninstallStepChanged` 负责清理。Windows 上 `superstaroff.config.json`
 也会复制一份到该目录——JSX 优先从自身所在目录读取配置来定位 CLI，读不到才回退到固定路径
 （64 位 Program Files 优先，x86 次之）。
 

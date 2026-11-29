@@ -8,7 +8,7 @@
 #define MyAppNameCN "慧眼去星"
 ; CI 可用 ISCC /DMyAppVersion=x.y.z 覆盖；本地构建使用下面的默认值
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.3"
+  #define MyAppVersion "1.1.4"
 #endif
 #define MyAppPublisher "James Zhen Yu"
 #define MyAppURL "https://www.youtube.com/@JamesZhenYu"
@@ -37,8 +37,9 @@ Compression=lzma2
 SolidCompression=yes
 
 ; 权限设置
+; 必须以管理员安装：插件要写入 Program Files\Adobe\...\Presets\Scripts，
+; 允许"仅为我安装"会导致插件复制静默失败、PS 菜单里看不到慧眼去星
 PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=dialog
 
 ; 界面设置
 WizardStyle=modern
@@ -63,7 +64,6 @@ Source: "..\src\慧眼去星.jsx"; DestDir: "{app}\scripts"; Flags: ignoreversio
 
 ; Batch 脚本
 Source: "install_to_photoshop.bat"; DestDir: "{app}\scripts"; Flags: ignoreversion
-Source: "uninstall_from_photoshop.bat"; DestDir: "{app}\scripts"; Flags: ignoreversion
 
 [Dirs]
 Name: "{app}\scripts"
@@ -77,9 +77,7 @@ Name: "{group}\卸载 {#MyAppNameCN}"; Filename: "{uninstallexe}"
 ; 安装完成后不运行 bat，因为 Pascal 代码已处理脚本复制
 ; 用户可以从开始菜单手动运行
 
-[UninstallRun]
-; 卸载时清理 Photoshop 脚本
-Filename: "{app}\scripts\uninstall_from_photoshop.bat"; Flags: runhidden
+; 卸载时清理 Photoshop 中的插件由下方 CurUninstallStepChanged 负责
 
 [Code]
 // Pascal Script 代码用于自定义安装逻辑
@@ -90,44 +88,52 @@ var
   PhotoshopPaths: array of String;
   PhotoshopCount: Integer;
 
-// 扫描已安装的 Photoshop 版本
-procedure ScanPhotoshopVersions();
+// 扫描 Base 目录下所有 "Adobe Photoshop *" 文件夹，已找到的同名版本跳过
+procedure AddPhotoshopDirs(Base: String);
 var
-  Years: array of String;
+  FindRec: TFindRec;
+  Name, Path: String;
   I: Integer;
-  Path, Path64, Path86: String;
+  Dup: Boolean;
 begin
-  SetArrayLength(Years, 5);
-  Years[0] := '2026';
-  Years[1] := '2025';
-  Years[2] := '2024';
-  Years[3] := '2023';
-  Years[4] := '2022';
-  
-  PhotoshopCount := 0;
-  SetArrayLength(PhotoshopVersions, 5);
-  SetArrayLength(PhotoshopPaths, 5);
-  
-  for I := 0 to 4 do
+  if FindFirst(Base + '\Adobe\Adobe Photoshop *', FindRec) then
   begin
-    // Check 64-bit Program Files first
-    Path64 := ExpandConstant('{pf64}') + '\Adobe\Adobe Photoshop ' + Years[I] + '\Presets\Scripts';
-    // Check 32-bit Program Files as fallback
-    Path86 := ExpandConstant('{pf32}') + '\Adobe\Adobe Photoshop ' + Years[I] + '\Presets\Scripts';
-    
-    Path := '';
-    if DirExists(Path64) then
-      Path := Path64
-    else if DirExists(Path86) then
-      Path := Path86;
-    
-    if Path <> '' then
-    begin
-      PhotoshopVersions[PhotoshopCount] := 'Photoshop ' + Years[I];
-      PhotoshopPaths[PhotoshopCount] := Path;
-      PhotoshopCount := PhotoshopCount + 1;
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          Path := Base + '\Adobe\' + FindRec.Name + '\Presets\Scripts';
+          // "Adobe Photoshop 2027" -> "Photoshop 2027"
+          Name := Copy(FindRec.Name, 7, Length(FindRec.Name) - 6);
+          Dup := False;
+          for I := 0 to PhotoshopCount - 1 do
+            if PhotoshopVersions[I] = Name then
+              Dup := True;
+          if (not Dup) and DirExists(Path) then
+          begin
+            SetArrayLength(PhotoshopVersions, PhotoshopCount + 1);
+            SetArrayLength(PhotoshopPaths, PhotoshopCount + 1);
+            PhotoshopVersions[PhotoshopCount] := Name;
+            PhotoshopPaths[PhotoshopCount] := Path;
+            PhotoshopCount := PhotoshopCount + 1;
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
     end;
   end;
+end;
+
+// 扫描已安装的 Photoshop 版本（自动识别新版本，无需维护年份列表）
+procedure ScanPhotoshopVersions();
+begin
+  PhotoshopCount := 0;
+  SetArrayLength(PhotoshopVersions, 0);
+  SetArrayLength(PhotoshopPaths, 0);
+  // 64 位 Program Files 优先，32 位作为补充
+  AddPhotoshopDirs(ExpandConstant('{pf64}'));
+  AddPhotoshopDirs(ExpandConstant('{pf32}'));
 end;
 
 // 初始化向导
@@ -166,6 +172,7 @@ var
   SourceFile, DestFile, ConfigFile, ConfigContent, ConfigDest: String;
   AppPath: String;
   EscapedPath: String;
+  Failed: String;
 begin
   if CurStep = ssPostInstall then
   begin
@@ -185,57 +192,62 @@ begin
     SaveStringToFile(ConfigFile, ConfigContent, False);
 
     SourceFile := AppPath + '\scripts\慧眼去星.jsx';
+    Failed := '';
 
     for I := 0 to PhotoshopCount - 1 do
     begin
       if PhotoshopPage.Values[I] then
       begin
-        // 复制 JSX 脚本
+        // 复制 JSX 脚本和专属 config 到 Photoshop Scripts 目录
         DestFile := PhotoshopPaths[I] + '\慧眼去星.jsx';
-        FileCopy(SourceFile, DestFile, False);
-
-        // 复制专属 config 到 Photoshop Scripts 目录
         ConfigDest := PhotoshopPaths[I] + '\superstaroff.config.json';
-        FileCopy(ConfigFile, ConfigDest, False);
+        if not (FileCopy(SourceFile, DestFile, False) and
+                FileCopy(ConfigFile, ConfigDest, False)) then
+          Failed := Failed + #13#10 + '  ' + PhotoshopVersions[I];
       end;
+    end;
+
+    // 复制失败时明确告知，而不是让用户在 PS 菜单里找不到插件
+    if Failed <> '' then
+      // SuppressibleMsgBox：静默安装（/SUPPRESSMSGBOXES）时不会弹窗卡住
+      SuppressibleMsgBox('以下 Photoshop 版本的插件安装失败：' + Failed + #13#10#13#10 +
+             '请关闭 Photoshop 后，从开始菜单运行「' + '{#MyAppNameCN}' +
+             ' - 安装 Photoshop 插件」重试。', mbError, MB_OK, IDOK);
+  end;
+end;
+
+// 删除 Base 目录下所有 Photoshop 版本中的插件文件
+procedure RemoveFromPhotoshopDirs(Base: String);
+var
+  FindRec: TFindRec;
+  Dir: String;
+begin
+  if FindFirst(Base + '\Adobe\Adobe Photoshop *', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          Dir := Base + '\Adobe\' + FindRec.Name + '\Presets\Scripts';
+          if FileExists(Dir + '\慧眼去星.jsx') then
+            DeleteFile(Dir + '\慧眼去星.jsx');
+          // 同时清理 superstaroff.config.json
+          if FileExists(Dir + '\superstaroff.config.json') then
+            DeleteFile(Dir + '\superstaroff.config.json');
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
     end;
   end;
 end;
 
 // 卸载时删除 Photoshop 中的脚本
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Years: array of String;
-  I: Integer;
-  Path64, Path86: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    SetArrayLength(Years, 5);
-    Years[0] := '2026';
-    Years[1] := '2025';
-    Years[2] := '2024';
-    Years[3] := '2023';
-    Years[4] := '2022';
-    
-    for I := 0 to 4 do
-    begin
-      Path64 := ExpandConstant('{pf64}') + '\Adobe\Adobe Photoshop ' + Years[I] + '\Presets\Scripts\慧眼去星.jsx';
-      Path86 := ExpandConstant('{pf32}') + '\Adobe\Adobe Photoshop ' + Years[I] + '\Presets\Scripts\慧眼去星.jsx';
-
-      if FileExists(Path64) then
-        DeleteFile(Path64);
-      if FileExists(Path86) then
-        DeleteFile(Path86);
-
-      // 同时清理遗留的 superstaroff.config.json
-      Path64 := ExpandConstant('{pf64}') + '\Adobe\Adobe Photoshop ' + Years[I] + '\Presets\Scripts\superstaroff.config.json';
-      Path86 := ExpandConstant('{pf32}') + '\Adobe\Adobe Photoshop ' + Years[I] + '\Presets\Scripts\superstaroff.config.json';
-
-      if FileExists(Path64) then
-        DeleteFile(Path64);
-      if FileExists(Path86) then
-        DeleteFile(Path86);
-    end;
+    RemoveFromPhotoshopDirs(ExpandConstant('{pf64}'));
+    RemoveFromPhotoshopDirs(ExpandConstant('{pf32}'));
   end;
 end;

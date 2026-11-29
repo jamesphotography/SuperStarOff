@@ -5,7 +5,7 @@
 # 两种模式：
 #   本地  ./installer/build_mac.sh
 #         使用登录钥匙串中的证书，公证走 notarytool keychain-profile
-#   CI    ./installer/build_mac.sh --version 1.1.3 --p12-app app.p12 \
+#   CI    ./installer/build_mac.sh --version 1.1.4 --p12-app app.p12 \
 #             --p12-installer installer.p12 --apple-id x@y.z --team-id XXXX
 #         证书从 .p12 导入临时钥匙串，公证走 Apple ID + App 专用密码
 #
@@ -18,7 +18,7 @@ set -euo pipefail
 # ============================================================
 # 默认配置
 # ============================================================
-VERSION="1.1.3"
+VERSION="1.1.4"
 ARCH="$(uname -m)"
 APP_BUNDLE_ID="com.jameszhengyu.superstaroff"
 INSTALL_LOCATION="/usr/local/SuperStarOff"
@@ -259,7 +259,14 @@ mkdir -p "$PAYLOAD_DIR" "$OUTPUT_DIR"
 ditto "$DIST_DIR" "$PAYLOAD_DIR"
 
 cp "$PROJECT_ROOT/src/慧眼去星.jsx" "$PAYLOAD_DIR/慧眼去星.jsx"
-cp -r "$APPLET_OUT" "$PAYLOAD_DIR/安装到Photoshop.app"
+
+# 管理工具放进 /Applications：PS 升级后用户需要它重新安装插件，
+# 藏在 /usr/local 里 Finder 默认看不到。用 ditto 保留其代码签名。
+APPLET_DEST="$BUILD_DIR/payload/Applications/慧眼去星 管理工具.app"
+mkdir -p "$(dirname "$APPLET_DEST")"
+# 与系统 /Applications 权限保持一致（root:admin 775），避免安装时被改写
+chmod 775 "$(dirname "$APPLET_DEST")"
+ditto "$APPLET_OUT" "$APPLET_DEST"
 
 echo "[OK] Payload 准备完成"
 echo ""

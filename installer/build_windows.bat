@@ -16,7 +16,7 @@ for %%I in ("%INSTALLER_DIR%\..") do set "PROJECT_ROOT=%%~fI"
 
 set "DIST_DIR=%PROJECT_ROOT%\dist\superstaroff"
 set "JSX_FILE=%PROJECT_ROOT%\src\慧眼去星.jsx"
-set "VERSION=1.1.3"
+set "VERSION=1.1.4"
 
 echo Project Root: %PROJECT_ROOT%
 echo Installer Dir: %INSTALLER_DIR%
@@ -55,8 +55,7 @@ if %errorlevel% equ 0 (
 )
 
 copy /Y "%INSTALLER_DIR%\install_to_photoshop.bat" "%DIST_DIR%\scripts\" >nul 2>&1
-copy /Y "%INSTALLER_DIR%\uninstall_from_photoshop.bat" "%DIST_DIR%\scripts\" >nul 2>&1
-echo [OK] Copied batch scripts
+echo [OK] Copied install script
 echo.
 
 REM Step 3: Check Inno Setup
@@ -102,7 +101,7 @@ echo === Step 4: Compile installer ===
 
 if not exist "%PROJECT_ROOT%\installer_output" mkdir "%PROJECT_ROOT%\installer_output"
 
-"%ISCC_PATH%" "%INSTALLER_DIR%\SuperStarOff.iss"
+"%ISCC_PATH%" /DMyAppVersion=%VERSION% "%INSTALLER_DIR%\SuperStarOff.iss"
 
 if %errorlevel% neq 0 (
     echo.
