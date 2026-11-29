@@ -169,17 +169,25 @@ function showDialog(doc, layer) {
     targetPanel.add("statictext", undefined, describeDocument(doc));
 
     // 处理质量
+    // 用单选按钮而非 dropdownlist：PS 2027 (macOS) 里下拉框弹出菜单会开一个
+    // 嵌套事件循环（CComboBox::Click → CPopup::Popup），若它没有正常收起，
+    // 之后的「开始处理」和整个处理流程都会跑在这个嵌套循环里，app.refresh()
+    // 永不返回，PS 卡死只能强退（诊断报告见 2026-11-30 cpu_resource.diag）。
+    // 单选按钮没有弹出层，三个选项也一眼可见。
     var qualityPanel = dlg.add("panel", undefined, "处理质量");
-    qualityPanel.alignChildren = ["fill", "top"];
+    qualityPanel.alignChildren = ["left", "top"];
+    qualityPanel.spacing = 6;
     qualityPanel.margins = 15;
-    var labels = [];
-    for (var q = 0; q < QUALITY_OPTIONS.length; q++) labels.push(QUALITY_OPTIONS[q].label);
-    var qualityList = qualityPanel.add("dropdownlist", undefined, labels);
     var saved = loadSavedStride();
-    qualityList.selection = 1;
-    for (var k = 0; k < QUALITY_OPTIONS.length; k++) {
-        if (QUALITY_OPTIONS[k].stride == saved) qualityList.selection = k;
+    var qualityRadios = [];
+    var anyChecked = false;
+    for (var q = 0; q < QUALITY_OPTIONS.length; q++) {
+        var rb = qualityPanel.add("radiobutton", undefined, QUALITY_OPTIONS[q].label);
+        rb.value = (QUALITY_OPTIONS[q].stride == saved);
+        if (rb.value) anyChecked = true;
+        qualityRadios.push(rb);
     }
+    if (!anyChecked) qualityRadios[1].value = true;   // 默认「平衡」
 
     // 使用说明面板
     var helpPanel = dlg.add("panel", undefined, "使用说明");
@@ -232,8 +240,26 @@ function showDialog(doc, layer) {
     var copyrightText = copyrightGroup.add("statictext", undefined, "© 2025 詹姆斯·于震 版权所有");
     copyrightText.graphics.foregroundColor = copyrightText.graphics.newPen(copyrightText.graphics.PenType.SOLID_COLOR, [0.5, 0.5, 0.5], 1);
 
-    if (dlg.show() != 1) return 0;
-    return QUALITY_OPTIONS[qualityList.selection.index].stride;
+    // 在对话框仍存活时读出所选步长；任何情况下都不让选中状态异常抛错
+    var chosenStride = 0;
+    okBtn.onClick = function () {
+        chosenStride = 256;
+        for (var i = 0; i < qualityRadios.length; i++) {
+            if (qualityRadios[i].value) chosenStride = QUALITY_OPTIONS[i].stride;
+        }
+        dlg.close(1);
+    };
+
+    var result = dlg.show();
+    if (result == 2) return 0;              // 取消 / Esc
+    if (result != 1 || !chosenStride) {
+        // 不是经由「开始处理」或「取消」关闭的（例如被系统或其他程序强行收起）。
+        // 此时 PS 可能仍处于异常的模态状态，不要继续导出和启动处理。
+        alert("慧眼去星对话框未正常关闭，本次没有开始处理。\n\n"
+            + "如果 Photoshop 菜单变灰或无响应，请保存工作后重启 Photoshop 再试。");
+        return 0;
+    }
+    return chosenStride;
 }
 
 function openURL(url) {
@@ -419,31 +445,41 @@ function waitForCompletion(progressFile, cancelFile, outputFile, logFile) {
     // 取消：写 cancel 文件，CLI 检测后退出
     var cancelled = false;
     cancelBtn.onClick = function () {
-        var cf = new File(cancelFile);
-        cf.open("w");
-        cf.write("cancel");
-        cf.close();
+        requestCancel(cancelFile);
         cancelled    = true;
         phaseText.text = "正在取消，请稍候...";
         cancelBtn.enabled = false;
-        app.refresh();
+        win.update();
     };
 
+    // 重绘进度窗口并让出事件循环（取消按钮靠 app.refresh() 才收得到点击）。
+    // 先 win.update()：只重绘本窗口、不进 PS 事件循环，即便随后的
+    // app.refresh() 卡住，用户也至少能看到最新阶段。
+    function pump() {
+        try { win.update(); } catch (e) { /* 窗口已关闭 */ }
+        app.refresh();
+    }
+
     win.show();
-    app.refresh();
+    win.update();
 
     // ── 轮询参数 ──
-    var STARTUP_TIMEOUT = 90000;   // 90 秒内必须出现进度文件
-    var POLL_INTERVAL   = 350;     // ms
+    var STARTUP_TIMEOUT = 90000;    // 90 秒内必须出现进度文件
+    // 进度文件内容长时间不变即视为卡住。冷启动加载模型约 45 秒、
+    // 大图保存约 20 秒，处理阶段每批区块都会更新，5 分钟足够宽松
+    var STALL_TIMEOUT   = 300000;
+    var POLL_INTERVAL   = 350;      // ms
 
     var startTime           = new Date().getTime();
+    var lastRaw             = null;
+    var lastChangeTime      = startTime;
     var processingStartTime = null;
     var done  = false;
     var error = null;
 
     while (!done) {
         $.sleep(POLL_INTERVAL);
-        app.refresh();
+        pump();
 
         if (cancelled) {
             // 等待 CLI 确认：phase=error 表示已取消，phase=done 表示已完成
@@ -451,7 +487,7 @@ function waitForCompletion(progressFile, cancelFile, outputFile, logFile) {
             var cancelWait = new Date().getTime();
             while (new Date().getTime() - cancelWait < 15000) {
                 $.sleep(400);
-                app.refresh();
+                pump();
                 var cp = readProgress(progressFile);
                 if (cp !== null && cp.phase === "error") break;
                 if (cp !== null && cp.phase === "done") {
@@ -485,11 +521,26 @@ function waitForCompletion(progressFile, cancelFile, outputFile, logFile) {
             continue;
         }
 
+        var now = new Date().getTime();
+        if (p.raw !== lastRaw) {
+            lastRaw = p.raw;
+            lastChangeTime = now;
+        } else if (p.phase !== "done" && p.phase !== "error" &&
+                   now - lastChangeTime > STALL_TIMEOUT) {
+            requestCancel(cancelFile);   // 让仍在运行的 CLI 退出
+            error = "处理无响应（" + Math.round(STALL_TIMEOUT / 60000) + " 分钟内进度没有变化，"
+                  + "停在「" + p.phase + "」阶段）\n\n"
+                  + "=== CLI 日志 ===\n" + readLogTail(logFile, 40)
+                  + "\n\n日志文件: " + logFile;
+            done = true;
+            continue;
+        }
+
         // 映射阶段 → 进度条百分比
         var pct = 0;
         if (p.phase === "loading") {
             pct = 3;
-            phaseText.text = "正在加载 AI 模型（首次约需 15-30 秒）...";
+            phaseText.text = "正在加载 AI 模型（首次运行约需 1 分钟）...";
             tileText.text  = "模型解密中...";
             timeText.text  = "";
         } else if (p.phase === "loaded") {
@@ -531,7 +582,7 @@ function waitForCompletion(progressFile, cancelFile, outputFile, logFile) {
         }
 
         bar.value = pct;
-        app.refresh();
+        win.update();
     }
 
     win.close();
@@ -539,6 +590,16 @@ function waitForCompletion(progressFile, cancelFile, outputFile, logFile) {
     if (cancelled) return "cancelled";
     if (error)     throw new Error(error);
     return "done";
+}
+
+// ── 写 cancel 文件，CLI 检测到后退出 ─────────────────────────────
+function requestCancel(cancelFile) {
+    try {
+        var cf = new File(cancelFile);
+        cf.open("w");
+        cf.write("cancel");
+        cf.close();
+    } catch (e) { /* 写不了也不影响报错流程 */ }
 }
 
 // ── 读取进度文件（返回对象或 null）────────────────────────────
@@ -558,7 +619,7 @@ function readProgress(progressFile) {
     var message = matchStr(raw, "message");
 
     if (!phase) return null;
-    return { phase: phase, current: current || 0,
+    return { phase: phase, raw: raw, current: current || 0,
              total: total || 100, message: message };
 }
 

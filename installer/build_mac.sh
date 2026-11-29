@@ -291,7 +291,17 @@ pkgbuild \
     "$COMPONENT_PKG"
 
 rm -f "$PKG_FINAL"
-productbuild --package "$COMPONENT_PKG" "$PKG_FINAL"
+# 不能直接 productbuild --package：那样合成的 Distribution 没有 <title>，
+# 安装器欢迎页会显示「欢迎使用 "" 安装器」。先合成再补标题，用 --distribution 构建。
+DISTRIBUTION_XML="$BUILD_DIR/distribution.xml"
+productbuild --synthesize --package "$COMPONENT_PKG" "$DISTRIBUTION_XML"
+PKG_TITLE="慧眼去星 SuperStarOff $VERSION"
+perl -0pi -e 's{(<installer-gui-script[^>]*>)}{$1\n    <title>'"$PKG_TITLE"'</title>}' "$DISTRIBUTION_XML"
+grep -q "<title>$PKG_TITLE</title>" "$DISTRIBUTION_XML" \
+    || { echo "[ERROR] 未能向 Distribution 写入安装器标题" >&2; exit 1; }
+productbuild --distribution "$DISTRIBUTION_XML" \
+    --package-path "$BUILD_DIR" \
+    "$PKG_FINAL"
 
 echo "[OK] PKG 生成: $PKG_FINAL"
 echo ""
