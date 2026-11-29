@@ -1,53 +1,24 @@
-# 慧眼去星 V1.1.4 Release Notes
+# 慧眼去星 V1.1.5 Release Notes
 
-**发布日期：2026年11月29日**
+**发布日期：待定**
 
 ---
 
 ## 概述
 
-慧眼去星 V1.1.4 带来两方面的更新：**16 位图像全程保持 16 位**，修复了以往版本会把结果悄悄降成 8 位的问题；同时解决了**升级 Photoshop 后菜单里找不到慧眼去星**的问题，PS 2027 以及今后的新版本都能自动识别。
+慧眼去星 V1.1.5 是一次稳定性修复：解决了在 Photoshop 2027 中**处理时偶尔卡死、只能强制退出**的问题，以及 macOS 安装程序欢迎页**标题显示为空**的问题。推荐所有 V1.1.4 用户升级。
 
 ---
 
-## 画质修复（推荐所有用户升级）
+## 稳定性修复
 
-- **16 位图像不再被降为 8 位**：此前版本存在两处问题——导出给 AI 的临时图像固定为 8 位，保存结果时又会再降一次。16 位的星空原图处理后实际只有 8 位精度，后期拉伸时容易出现色阶断层。现在从导出、AI 处理到导入结果全程保持原图位深
-- **保留原图色彩空间**：此前非 sRGB 的图像（如 Adobe RGB、ProPhoto RGB）会被转换到 sRGB 处理后再转回，现在直接在原色彩空间中处理，避免两次色彩转换带来的偏差
-- **星点图层更准确**：此前星点图层通过「盖印可见图层」生成，文档中其他可见图层的内容会被一并混入。现在星点图由 AI 引擎直接计算输出，只与所选图层有关
-
----
-
-## 新功能
-
-- **处理质量可选**：新增「精细 / 平衡 / 快速」三档，并自动记住上次的选择。快速档约快一倍，精细档区块重叠更多、接缝最少
-- **一步撤销**：处理产生的所有改动合并为历史记录中的一步「慧眼去星」，按一次撤销即可回到处理前
-- **处理前确认**：对话框中显示将要处理的图层名称、尺寸、位深与色彩空间
-- **提前发现问题**：选中隐藏图层、文字图层、调整图层，或打开的是 32 位图像时，会在处理前给出明确提示，而不是处理后得到异常结果
-
----
-
-## 性能
-
-- **处理速度提升约 30%**：GPU 上一次处理多个区块（3600 万像素图像实测 13.4 秒 → 9.4 秒，Apple Silicon）
-- **内存占用降低约 1/3**：同一图像峰值内存 4.8GB → 3.2GB，大尺寸图像更不容易因内存不足而变慢
-
----
+- **修复处理质量菜单导致 Photoshop 卡死**：在 Photoshop 2027 中，打开「处理质量」下拉菜单后再开始处理，有可能让 Photoshop 停止响应、菜单全部变灰，只能强制退出。处理质量现改为三个单选按钮（精细 / 平衡 / 快速），仍会记住上次的选择
+- **修复进度窗口停住不动**：首次运行或系统繁忙时，进度窗口可能一直停在「正在启动 AI 引擎…」，即使后台已处理完成。现在进度会正常刷新；若长时间没有进展，会给出提示而不是无限等待
+- **对话框异常关闭时给出提示**：此前对话框若未通过「开始处理」关闭，插件会静默退出，看起来像是点了没反应
 
 ## 安装改进
 
-### 自动识别所有 Photoshop 版本
-- 安装和卸载时自动扫描所有已安装的 Photoshop，**支持 Photoshop 2027**，今后的新版本也无需等待更新
-- 旧版安装程序只认 2022–2026，升级到 PS 2027 后重装也无法恢复插件，本版本彻底解决
-
-### macOS
-- **安装时自动装入所有 Photoshop**：不再需要在弹出的工具里手动选择，升级本软件时也会同步更新各版本 PS 中的插件
-- **管理工具移到「应用程序」**：新增 `应用程序 > 慧眼去星 管理工具`，升级 Photoshop 后打开它点「安装插件」即可，不必重新下载安装包
-- **卸载更彻底**：卸载时一并移除管理工具和系统安装记录
-
-### Windows
-- **插件复制失败时明确提示**：此前若插件未能复制到 Photoshop，安装向导仍显示成功，用户只会发现菜单里没有慧眼去星；现在会列出失败的版本并给出补救方法
-- **固定为管理员安装**：移除了会导致插件静默安装失败的「仅为我安装」选项
+- **macOS 安装程序显示正确标题**：欢迎页此前显示为「欢迎使用 "" 安装器」，现在显示「慧眼去星 SuperStarOff」
 
 ---
 
@@ -69,9 +40,9 @@ Photoshop 升级到新版本（如 2027）时会装到新目录，不会带上�
 
 | 安装包 | GitHub 直连 | 国内加速 |
 |---|---|---|
-| macOS Apple Silicon (M1/M2/M3/M4) | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-arm64.pkg) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-arm64.pkg) |
-| macOS Intel | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-x86_64.pkg) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-v1.1.4-x86_64.pkg) |
-| Windows x64 | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-Installer-v1.1.4.exe) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.4/SuperStarOff-Installer-v1.1.4.exe) |
+| macOS Apple Silicon (M1/M2/M3/M4) | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.5/SuperStarOff-v1.1.5-arm64.pkg) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.5/SuperStarOff-v1.1.5-arm64.pkg) |
+| macOS Intel | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.5/SuperStarOff-v1.1.5-x86_64.pkg) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.5/SuperStarOff-v1.1.5-x86_64.pkg) |
+| Windows x64 | [下载](https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.5/SuperStarOff-Installer-v1.1.5.exe) | [下载](https://ghfast.top/https://github.com/jamesphotography/SuperStarOff/releases/download/v1.1.5/SuperStarOff-Installer-v1.1.5.exe) |
 
 > 中国大陆用户如 GitHub 下载缓慢，请使用「国内加速」链接（经第三方代理转发）。
 
@@ -81,9 +52,9 @@ Photoshop 升级到新版本（如 2027）时会装到新目录，不会带上�
 
 | 文件 | SHA-256 |
 |---|---|
-| `SuperStarOff-v1.1.4-arm64.pkg` | `64c5a8f7157cd2e0b45a39ceade236e619592938e9c8d5f2c2e3c1e8e0fef8ef` |
-| `SuperStarOff-v1.1.4-x86_64.pkg` | `e1646764e22923b3d09b25aab5ef3ca458b1bdfa8fe0dce28b6dd6666d480df4` |
-| `SuperStarOff-Installer-v1.1.4.exe` | `b91eb177da25f58586fc83d29b86da928e30de6994da1e6a16c82316a128367f` |
+| `SuperStarOff-v1.1.5-arm64.pkg` | （构建完成后补充） |
+| `SuperStarOff-v1.1.5-x86_64.pkg` | （构建完成后补充） |
+| `SuperStarOff-Installer-v1.1.5.exe` | （构建完成后补充） |
 
 核对方法——macOS 终端：`shasum -a 256 文件名`；Windows PowerShell：`Get-FileHash 文件名`
 
@@ -145,6 +116,57 @@ Photoshop 升级到新版本（如 2027）时会装到新目录，不会带上�
 ---
 
 # 历史版本
+
+## 慧眼去星 V1.1.4
+
+**发布日期：2026年11月29日**
+
+### 概述
+
+慧眼去星 V1.1.4 带来两方面的更新：**16 位图像全程保持 16 位**，修复了以往版本会把结果悄悄降成 8 位的问题；同时解决了**升级 Photoshop 后菜单里找不到慧眼去星**的问题，PS 2027 以及今后的新版本都能自动识别。
+
+---
+
+### 画质修复（推荐所有用户升级）
+
+- **16 位图像不再被降为 8 位**：此前版本存在两处问题——导出给 AI 的临时图像固定为 8 位，保存结果时又会再降一次。16 位的星空原图处理后实际只有 8 位精度，后期拉伸时容易出现色阶断层。现在从导出、AI 处理到导入结果全程保持原图位深
+- **保留原图色彩空间**：此前非 sRGB 的图像（如 Adobe RGB、ProPhoto RGB）会被转换到 sRGB 处理后再转回，现在直接在原色彩空间中处理，避免两次色彩转换带来的偏差
+- **星点图层更准确**：此前星点图层通过「盖印可见图层」生成，文档中其他可见图层的内容会被一并混入。现在星点图由 AI 引擎直接计算输出，只与所选图层有关
+
+---
+
+### 新功能
+
+- **处理质量可选**：新增「精细 / 平衡 / 快速」三档，并自动记住上次的选择。快速档约快一倍，精细档区块重叠更多、接缝最少
+- **一步撤销**：处理产生的所有改动合并为历史记录中的一步「慧眼去星」，按一次撤销即可回到处理前
+- **处理前确认**：对话框中显示将要处理的图层名称、尺寸、位深与色彩空间
+- **提前发现问题**：选中隐藏图层、文字图层、调整图层，或打开的是 32 位图像时，会在处理前给出明确提示，而不是处理后得到异常结果
+
+---
+
+### 性能
+
+- **处理速度提升约 30%**：GPU 上一次处理多个区块（3600 万像素图像实测 13.4 秒 → 9.4 秒，Apple Silicon）
+- **内存占用降低约 1/3**：同一图像峰值内存 4.8GB → 3.2GB，大尺寸图像更不容易因内存不足而变慢
+
+---
+
+### 安装改进
+
+#### 自动识别所有 Photoshop 版本
+- 安装和卸载时自动扫描所有已安装的 Photoshop，**支持 Photoshop 2027**，今后的新版本也无需等待更新
+- 旧版安装程序只认 2022–2026，升级到 PS 2027 后重装也无法恢复插件，本版本彻底解决
+
+#### macOS
+- **安装时自动装入所有 Photoshop**：不再需要在弹出的工具里手动选择，升级本软件时也会同步更新各版本 PS 中的插件
+- **管理工具移到「应用程序」**：新增 `应用程序 > 慧眼去星 管理工具`，升级 Photoshop 后打开它点「安装插件」即可，不必重新下载安装包
+- **卸载更彻底**：卸载时一并移除管理工具和系统安装记录
+
+#### Windows
+- **插件复制失败时明确提示**：此前若插件未能复制到 Photoshop，安装向导仍显示成功，用户只会发现菜单里没有慧眼去星；现在会列出失败的版本并给出补救方法
+- **固定为管理员安装**：移除了会导致插件静默安装失败的「仅为我安装」选项
+
+---
 
 ## 慧眼去星 V1.1.3
 

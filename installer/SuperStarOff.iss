@@ -8,7 +8,7 @@
 #define MyAppNameCN "慧眼去星"
 ; CI 可用 ISCC /DMyAppVersion=x.y.z 覆盖；本地构建使用下面的默认值
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.4"
+  #define MyAppVersion "1.1.5"
 #endif
 #define MyAppPublisher "James Zhen Yu"
 #define MyAppURL "https://www.youtube.com/@JamesZhenYu"

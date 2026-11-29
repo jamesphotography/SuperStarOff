@@ -5,7 +5,7 @@
 # 两种模式：
 #   本地  ./installer/build_mac.sh
 #         使用登录钥匙串中的证书，公证走 notarytool keychain-profile
-#   CI    ./installer/build_mac.sh --version 1.1.4 --p12-app app.p12 \
+#   CI    ./installer/build_mac.sh --version 1.1.5 --p12-app app.p12 \
 #             --p12-installer installer.p12 --apple-id x@y.z --team-id XXXX
 #         证书从 .p12 导入临时钥匙串，公证走 Apple ID + App 专用密码
 #
@@ -18,7 +18,7 @@ set -euo pipefail
 # ============================================================
 # 默认配置
 # ============================================================
-VERSION="1.1.4"
+VERSION="1.1.5"
 ARCH="$(uname -m)"
 APP_BUNDLE_ID="com.jameszhengyu.superstaroff"
 INSTALL_LOCATION="/usr/local/SuperStarOff"
