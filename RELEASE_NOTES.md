@@ -1,6 +1,6 @@
 # 慧眼去星 V1.1.5 Release Notes
 
-**发布日期：待定**
+**发布日期：2026年11月30日**
 
 ---
 
@@ -52,9 +52,9 @@ Photoshop 升级到新版本（如 2027）时会装到新目录，不会带上�
 
 | 文件 | SHA-256 |
 |---|---|
-| `SuperStarOff-v1.1.5-arm64.pkg` | （构建完成后补充） |
-| `SuperStarOff-v1.1.5-x86_64.pkg` | （构建完成后补充） |
-| `SuperStarOff-Installer-v1.1.5.exe` | （构建完成后补充） |
+| `SuperStarOff-v1.1.5-arm64.pkg` | `c0b2cfcddb6bb48ebad3a69b92790f7948b80f00be3a84512e8ab4546a85c2ab` |
+| `SuperStarOff-v1.1.5-x86_64.pkg` | `711f497253c250222b2dc5d345ddd2a96a1d54097a2deea404c06e993339bbc1` |
+| `SuperStarOff-Installer-v1.1.5.exe` | `806bab787ab515d4ba2fb6e247e5d8b93b5ca124a11e9ea2c54a625dc2159cb4` |
 
 核对方法——macOS 终端：`shasum -a 256 文件名`；Windows PowerShell：`Get-FileHash 文件名`
 
