@@ -515,6 +515,47 @@ header {
     border: 0;
 }
 
+/* 教程视频：封面 + 点击播放 */
+.video-facade {
+    cursor: pointer;
+    background: #05070c;
+}
+
+.video-facade img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.video-play {
+    position: absolute;
+    /* 放在封面上对比滑块的位置，避开下方标题 */
+    left: 51.4%;
+    top: 36%;
+    transform: translate(-50%, -50%);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.5));
+    transition: transform 0.15s ease;
+}
+
+.video-play svg path:first-child {
+    transition: fill 0.15s ease;
+}
+
+.video-facade:hover .video-play {
+    transform: translate(-50%, -50%) scale(1.08);
+}
+
+.video-facade:hover .video-play svg path:first-child,
+.video-play:focus-visible svg path:first-child {
+    fill: #ff0033;
+}
+
 .video-alt {
     padding: var(--space-md);
     text-align: center;

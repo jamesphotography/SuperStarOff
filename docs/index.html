@@ -272,11 +272,15 @@
                     </span>
                 </div>
                 <div class="video-card">
-                    <div class="video-wrapper">
-                        <iframe src="https://www.youtube-nocookie.com/embed/_a7CB8ZO2hg" title="SuperStarOff Tutorial"
-                            frameborder="0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
+                    <!-- 先显示封面，点击后才加载 YouTube 播放器（打开网页时不连接 YouTube） -->
+                    <div class="video-wrapper video-facade" data-youtube="qMDz4bpqXKM">
+                        <img src="images/tutorial-cover.jpg" alt="慧眼去星完整教程：从官网下载到银河出片" loading="lazy">
+                        <button type="button" class="video-play" aria-label="播放视频教程">
+                            <svg viewBox="0 0 68 48" width="68" height="48" aria-hidden="true">
+                                <path d="M66.5 7.7c-.8-2.9-3-5.2-5.9-6C55.3.3 34 .3 34 .3S12.7.3 7.4 1.7c-2.9.8-5.1 3.1-5.9 6C.1 13 .1 24 .1 24s0 11 1.4 16.3c.8 2.9 3 5.2 5.9 6 5.3 1.4 26.6 1.4 26.6 1.4s21.3 0 26.6-1.4c2.9-.8 5.1-3.1 5.9-6 1.4-5.3 1.4-16.3 1.4-16.3s0-11-1.4-16.3z" fill="rgba(10,14,22,0.85)"/>
+                                <path d="M45 24 27 14v20z" fill="#fff"/>
+                            </svg>
+                        </button>
                     </div>
                     <div class="video-alt">
                         <span class="lang-cn">🇨🇳 国内用户观看：</span>
@@ -683,6 +687,19 @@
                 if (e.key === 'Escape') closeLightbox();
             });
         })();
+
+        // === 教程视频：点击封面后才加载 YouTube 播放器 ===
+        document.querySelectorAll('.video-facade').forEach((el) => {
+            const play = () => {
+                const id = el.dataset.youtube;
+                el.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0"
+                    title="慧眼去星完整教程" frameborder="0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowfullscreen></iframe>`;
+                el.classList.remove('video-facade');
+            };
+            el.addEventListener('click', play, { once: true });
+        });
 
         // === Video Platform Auto-Switch ===
         // Video configuration
